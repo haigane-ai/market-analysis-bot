@@ -1,0 +1,39 @@
+# Environment variables
+.env
+.env.local
+.env.production
+
+# API Keys
+**/api-keys.txt
+**/keys.txt
+**/*-keys.json
+
+# n8n data
+.n8n/
+n8n-data/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Node modules (if running n8n locally)
+node_modules/
+
+# Railway/deployment
+.railway/
+
+# Personal notes
+notes.txt
+TODO.md

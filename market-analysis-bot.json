@@ -1,0 +1,150 @@
+{
+  "name": "ICT Market Analysis Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 11 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "a1",
+      "name": "Schedule: 7:30 AM ET (Mon-Fri)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 400]
+    },
+    {
+      "parameters": {
+        "url": "https://newsapi.org/v2/everything?q=Iran%20OR%20oil%20OR%20inflation%20OR%20Federal%20Reserve&language=en&sortBy=publishedAt&pageSize=5&apiKey=YOUR_NEWSAPI_KEY",
+        "options": {}
+      },
+      "id": "a2",
+      "name": "Fetch News",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.eia.gov/v2/petroleum/pri/spt/data/?api_key=YOUR_EIA_KEY&frequency=daily&data[0]=value&facets[product][]=EPCWTI&sort[0][column]=period&sort[0][direction]=desc&offset=0&length=1",
+        "options": {}
+      },
+      "id": "a3",
+      "name": "Fetch WTI Oil",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const newsData = $input.first().json;\nconst oilData = $input.last().json;\n\nconst today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });\nconst oilPrice = oilData?.response?.data?.[0]?.value || 'N/A';\nconst newsArticles = newsData?.articles?.slice(0, 5).map(a => `- ${a.title}`).join('\\n') || 'No news';\n\nconst prompt = `ICT trader analysis for ${today}. Oil: $${oilPrice}. News: ${newsArticles}. Give BULLISH/BEARISH/NEUTRAL bias with reasoning, trade plan, and what to avoid. Keep under 300 words for Telegram.`;\n\nconst body = '{\"model\":\"claude-sonnet-4-20250514\",\"max_tokens\":2000,\"messages\":[{\"role\":\"user\",\"content\":' + JSON.stringify(prompt) + '}]}';\n\nreturn [{ json: { promptText: prompt, apiBody: body } }];"
+      },
+      "id": "a4",
+      "name": "Build Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "YOUR_ANTHROPIC_API_KEY"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.apiBody }}",
+        "options": {}
+      },
+      "id": "a5",
+      "name": "Call Claude API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst text = resp?.content?.[0]?.text || 'Error';\nreturn [{ json: { analysis: text } }];"
+      },
+      "id": "a6",
+      "name": "Extract Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/botYOUR_TELEGRAM_BOT_TOKEN/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "YOUR_TELEGRAM_CHAT_ID"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.analysis }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 400]
+    }
+  ],
+  "connections": {
+    "Schedule: 7:30 AM ET (Mon-Fri)": {
+      "main": [[
+        { "node": "Fetch News", "type": "main", "index": 0 },
+        { "node": "Fetch WTI Oil", "type": "main", "index": 0 }
+      ]]
+    },
+    "Fetch News": {
+      "main": [[{ "node": "Build Request", "type": "main", "index": 0 }]]
+    },
+    "Fetch WTI Oil": {
+      "main": [[{ "node": "Build Request", "type": "main", "index": 1 }]]
+    },
+    "Build Request": {
+      "main": [[{ "node": "Call Claude API", "type": "main", "index": 0 }]]
+    },
+    "Call Claude API": {
+      "main": [[{ "node": "Extract Analysis", "type": "main", "index": 0 }]]
+    },
+    "Extract Analysis": {
+      "main": [[{ "node": "Send to Telegram", "type": "main", "index": 0 }]]
+    }
+  },
+  "pinData": {}
+}
